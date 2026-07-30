@@ -55,9 +55,24 @@
 
   .tagline{ margin: 0; font-size: 12px; color: var(--ink-soft); font-style: italic; }
 
+  .totals-row{ display: flex; gap: 18px; flex-wrap: wrap; }
   .total-box{ text-align: right; }
   .total-label{ display:block; font-family: monospace; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 3px; }
   .total-amount{ display:block; font-family: monospace; font-weight: bold; font-size: 20px; color: var(--profit); }
+  .total-box.secondary .total-amount{ font-size: 16px; color: var(--gold); }
+
+  tr.day-row td{
+    background: var(--paper-deep);
+    font-family: monospace;
+    font-weight: bold;
+    font-size: 12.5px;
+    padding: 8px 8px;
+    border-bottom: 1px solid var(--line-strong);
+    border-top: 1px solid var(--line-strong);
+    color: var(--ink);
+  }
+  tr.day-row td.amount-cell{ color: var(--profit); text-align: right; }
+  td.time-cell{ font-family: monospace; font-size: 12px; color: var(--ink-faint); white-space: nowrap; }
 
   form#entryForm{
     display: block;
@@ -112,6 +127,45 @@
     border-radius: 3px;
     font-family: sans-serif;
   }
+
+  .day-lookup{
+    padding: 14px 20px;
+    background: var(--row-alt);
+    border-bottom: 1px solid var(--line-strong);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .day-lookup label{
+    font-family: monospace;
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    flex-shrink: 0;
+  }
+
+  .day-lookup input[type="date"]{
+    font-family: inherit;
+    font-size: 14px;
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 3px;
+    background: #fff;
+    color: var(--ink);
+  }
+
+  .lookup-result{
+    font-family: monospace;
+    font-size: 13.5px;
+    color: var(--ink);
+    flex: 1;
+    min-width: 180px;
+  }
+
+  .lookup-result .lookup-amount{ font-weight: bold; color: var(--profit); }
 
   .table-wrap{ overflow-x: auto; padding: 16px 20px 20px; }
 
@@ -194,9 +248,23 @@
       <h1>Дневник доходов</h1>
       <p class="tagline">учёт прибыли — день за днём</p>
     </div>
-    <div class="total-box">
-      <span class="total-label">Итого заработано</span>
-      <span class="total-amount" id="totalAmount">0</span>
+    <div class="totals-row">
+      <div class="total-box secondary">
+        <span class="total-label">Сегодня</span>
+        <span class="total-amount" id="todayAmount">0</span>
+      </div>
+      <div class="total-box secondary">
+        <span class="total-label">За эту неделю</span>
+        <span class="total-amount" id="weekAmount">0</span>
+      </div>
+      <div class="total-box secondary">
+        <span class="total-label">За этот месяц</span>
+        <span class="total-amount" id="monthAmount">0</span>
+      </div>
+      <div class="total-box">
+        <span class="total-label">Итого заработано</span>
+        <span class="total-amount" id="totalAmount">0</span>
+      </div>
     </div>
   </div>
 
@@ -221,11 +289,17 @@
 
   <div id="msgBanner" class="msg-banner" style="display:none;"></div>
 
+  <div class="day-lookup">
+    <label for="lookupDate">Посмотреть день:</label>
+    <input type="date" id="lookupDate" />
+    <div class="lookup-result" id="lookupResult"></div>
+  </div>
+
   <div class="table-wrap">
     <table id="ledgerTable" style="display:none;">
       <thead>
         <tr>
-          <th>Дата</th>
+          <th>Время</th>
           <th>Где заработано</th>
           <th class="num">Сумма</th>
           <th></th>
@@ -256,6 +330,7 @@ var STORAGE_KEY = 'income_tracker_entries_v1';
 var SETTINGS_KEY = 'income_tracker_settings_v1';
 
 var WEEKDAYS = ['вс','пн','вт','ср','чт','пт','сб'];
+var WEEKDAYS_LONG = ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
 var MONTHS = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
 
 function todayISO(){
@@ -290,6 +365,32 @@ function fmtDateShort(iso){
 function weekdayShort(iso){
   var d = new Date(iso + 'T00:00:00');
   return WEEKDAYS[d.getDay()];
+}
+
+function weekdayLong(iso){
+  var d = new Date(iso + 'T00:00:00');
+  return WEEKDAYS_LONG[d.getDay()];
+}
+
+function fmtTime(ts){
+  var d = new Date(ts);
+  var h = d.getHours();
+  var m = d.getMinutes();
+  return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+}
+
+function isoFromParts(y, m, day){
+  var mm = (m < 10 ? '0' : '') + m;
+  var dd = (day < 10 ? '0' : '') + day;
+  return y + '-' + mm + '-' + dd;
+}
+
+function mondayOfWeekISO(iso){
+  var d = new Date(iso + 'T00:00:00');
+  var day = d.getDay();
+  var diff = (day === 0 ? -6 : 1 - day);
+  d.setDate(d.getDate() + diff);
+  return isoFromParts(d.getFullYear(), d.getMonth() + 1, d.getDate());
 }
 
 function showMsg(text){
@@ -328,17 +429,56 @@ function loadFromStorage(){
   }
 }
 
+function renderLookup(){
+  var lookupDate = document.getElementById('lookupDate');
+  var lookupResult = document.getElementById('lookupResult');
+  var iso = lookupDate.value;
+  if(!iso){ lookupResult.textContent = ''; return; }
+
+  var count = 0;
+  var sum = 0;
+  for(var i = 0; i < entries.length; i++){
+    if(entries[i].date === iso){ count++; sum += entries[i].amount; }
+  }
+
+  var label = weekdayLong(iso) + ', ' + fmtDateShort(iso);
+
+  if(count === 0){
+    lookupResult.textContent = label + ' — записей нет';
+  }else{
+    var countWord = count === 1 ? 'запись' : (count < 5 ? 'записи' : 'записей');
+    lookupResult.innerHTML = label + ' — ' + count + ' ' + countWord + ': <span class="lookup-amount">' + fmtAmount(sum) + ' ' + currency + '</span>';
+  }
+}
+
 function renderAll(){
   renderTotal();
   renderTable();
   renderStats();
+  renderLookup();
 }
 
 function renderTotal(){
   var total = 0;
-  for(var i = 0; i < entries.length; i++){ total += entries[i].amount; }
+  var weekTotal = 0;
+  var monthTotal = 0;
+  var todayTotal = 0;
+  var today = todayISO();
+  var monday = mondayOfWeekISO(today);
+  var monthPrefix = today.slice(0, 7);
+
+  for(var i = 0; i < entries.length; i++){
+    total += entries[i].amount;
+    if(entries[i].date >= monday){ weekTotal += entries[i].amount; }
+    if(entries[i].date.slice(0, 7) === monthPrefix){ monthTotal += entries[i].amount; }
+    if(entries[i].date === today){ todayTotal += entries[i].amount; }
+  }
+
   document.getElementById('totalAmount').textContent = fmtAmount(total) + ' ' + currency;
   document.getElementById('footerTotal').textContent = fmtAmount(total) + ' ' + currency;
+  document.getElementById('weekAmount').textContent = fmtAmount(weekTotal) + ' ' + currency;
+  document.getElementById('monthAmount').textContent = fmtAmount(monthTotal) + ' ' + currency;
+  document.getElementById('todayAmount').textContent = fmtAmount(todayTotal) + ' ' + currency;
 }
 
 function renderTable(){
@@ -363,14 +503,46 @@ function renderTable(){
     return (b.createdAt || 0) - (a.createdAt || 0);
   });
 
+  var lastDate = null;
+
   for(var i = 0; i < sorted.length; i++){
     var e = sorted[i];
+
+    if(e.date !== lastDate){
+      lastDate = e.date;
+
+      var dayTotal = 0;
+      var dayCount = 0;
+      for(var j = 0; j < sorted.length; j++){
+        if(sorted[j].date === e.date){ dayTotal += sorted[j].amount; dayCount++; }
+      }
+
+      var trDay = document.createElement('tr');
+      trDay.className = 'day-row';
+
+      var tdDayLabel = document.createElement('td');
+      tdDayLabel.colSpan = 2;
+      var countWord = dayCount === 1 ? 'запись' : (dayCount < 5 ? 'записи' : 'записей');
+      tdDayLabel.textContent = fmtDateShort(e.date) + ', ' + weekdayShort(e.date) + ' — ' + dayCount + ' ' + countWord;
+      trDay.appendChild(tdDayLabel);
+
+      var tdDayAmount = document.createElement('td');
+      tdDayAmount.className = 'amount-cell';
+      tdDayAmount.textContent = fmtAmount(dayTotal) + ' ' + currency;
+      trDay.appendChild(tdDayAmount);
+
+      var tdDaySpacer = document.createElement('td');
+      trDay.appendChild(tdDaySpacer);
+
+      tableBody.appendChild(trDay);
+    }
+
     var tr = document.createElement('tr');
 
-    var tdDate = document.createElement('td');
-    tdDate.className = 'date-cell';
-    tdDate.textContent = fmtDateShort(e.date) + ', ' + weekdayShort(e.date);
-    tr.appendChild(tdDate);
+    var tdTime = document.createElement('td');
+    tdTime.className = 'time-cell';
+    tdTime.textContent = e.createdAt ? fmtTime(e.createdAt) : '';
+    tr.appendChild(tdTime);
 
     var tdSource = document.createElement('td');
     tdSource.className = 'source-cell';
@@ -506,6 +678,11 @@ function addEntry(){
 function init(){
   var dateInput = document.getElementById('dateInput');
   dateInput.value = todayISO();
+
+  var lookupDate = document.getElementById('lookupDate');
+  lookupDate.value = todayISO();
+  lookupDate.addEventListener('change', renderLookup);
+  lookupDate.addEventListener('input', renderLookup);
 
   loadFromStorage();
   document.getElementById('currencySelect').value = currency;
